@@ -1,0 +1,9 @@
+# Reproduces a classic RAG bug so you can see the harness catch it:
+# the bot answers from loosely related documents instead of saying "I don't know".
+# Run: npm run eval:buggy   (expected: hallucination cases FAIL)
+dataset: datasets/hr-bot.yaml
+provider:
+  type: mock
+  knowledgeBase: docs
+  minRelevance: 0.1    # too permissive: one shared word makes a document "relevant"
+threshold: 0.9

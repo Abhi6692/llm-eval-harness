@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  eval:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # Offline demo: runs everywhere, no API key needed.
+      - name: Eval suite (mock RAG bot)
+        run: npm run eval:demo -- --out eval-results/mock
+
+      # Real model: runs only when the repo has an ANTHROPIC_API_KEY secret.
+      - name: Eval suite (Claude + LLM judge)
+        if: env.ANTHROPIC_API_KEY != ''
+        run: npm run eval -- -c examples/acme-hr-bot/evals.config.yaml --judge --out eval-results/claude
+
+      - name: Publish results to the job summary
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            for (const d of fs.readdirSync("eval-results")) {
+              const r = JSON.parse(fs.readFileSync(`eval-results/${d}/report.json`, "utf8"));
+              let md = `### ${r.dataset} · ${r.provider}: ${r.passed}/${r.total} passed (${(r.passRate*100).toFixed(1)}%)\n\n| Category | Passed |\n|---|---|\n`;
+              for (const [c, v] of Object.entries(r.byCategory)) md += `| ${c} | ${v.passed}/${v.total} |\n`;
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n");
+            }'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-reports
+          path: eval-results/

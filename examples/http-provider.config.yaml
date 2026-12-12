@@ -1,0 +1,12 @@
+# Example: evaluate your own chatbot / RAG API over HTTP.
+dataset: acme-hr-bot/datasets/hr-bot.yaml
+provider:
+  type: http
+  url: https://your-app.example.com/api/chat
+  method: POST
+  headers:
+    Authorization: Bearer ${CHATBOT_API_TOKEN}   # read from the environment, never committed
+  bodyTemplate: '{"message": {{input}}, "sessionId": "eval"}'
+  responsePath: data.answer          # where the answer lives in the JSON response
+  contextPath: data.sources          # optional: retrieved context, enables grounding checks
+threshold: 0.9
